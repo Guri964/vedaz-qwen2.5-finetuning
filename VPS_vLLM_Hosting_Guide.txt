@@ -1,0 +1,334 @@
+# VPS Hosting Guide using vLLM
+## Vedaz AI Astrologer Deployment
+
+---
+
+# Objective
+
+This document explains how to deploy the fine-tuned Qwen2.5-3B Vedaz AI Astrologer model on a GPU-enabled VPS using **vLLM** for high-performance inference.
+
+---
+
+# System Requirements
+
+Recommended VPS Configuration
+
+| Component | Recommended |
+|-----------|-------------|
+| OS | Ubuntu 22.04 LTS |
+| GPU | NVIDIA T4 / A10 / A100 / RTX 4090 |
+| VRAM | Minimum 16 GB |
+| RAM | 32 GB |
+| Storage | 50+ GB SSD |
+| CUDA | 12.x |
+| Python | 3.11 |
+
+---
+
+# Step 1 — Update Ubuntu
+
+```bash
+sudo apt update
+sudo apt upgrade -y
+```
+
+---
+
+# Step 2 — Install Python
+
+```bash
+sudo apt install python3 python3-pip python3-venv git -y
+```
+
+Verify:
+
+```bash
+python3 --version
+```
+
+---
+
+# Step 3 — Install NVIDIA Drivers
+
+Verify GPU:
+
+```bash
+nvidia-smi
+```
+
+Expected Output:
+
+```
+Tesla T4
+Driver Version
+CUDA Version
+```
+
+---
+
+# Step 4 — Create Virtual Environment
+
+```bash
+python3 -m venv venv
+```
+
+Activate:
+
+```bash
+source venv/bin/activate
+```
+
+Upgrade pip:
+
+```bash
+pip install --upgrade pip
+```
+
+---
+
+# Step 5 — Install Dependencies
+
+```bash
+pip install torch torchvision torchaudio
+pip install transformers
+pip install accelerate
+pip install vllm
+pip install fastapi
+pip install uvicorn
+```
+
+Verify:
+
+```bash
+python -c "import vllm"
+```
+
+---
+
+# Step 6 — Upload Model
+
+Copy the merged model folder:
+
+```
+models/
+    qwen2.5-3b-vedaz-merged/
+```
+
+to the VPS.
+
+Example:
+
+```
+/home/ubuntu/models/qwen2.5-3b-vedaz-merged
+```
+
+---
+
+# Step 7 — Start vLLM Server
+
+Launch the OpenAI-compatible API server:
+
+```bash
+python -m vllm.entrypoints.openai.api_server \
+    --model /home/ubuntu/models/qwen2.5-3b-vedaz-merged \
+    --host 0.0.0.0 \
+    --port 8000
+```
+
+The server loads the merged Qwen2.5 model and exposes an OpenAI-compatible REST API.
+
+---
+
+# Step 8 — Verify Server
+
+Open:
+
+```
+http://SERVER_IP:8000/docs
+```
+
+You should see the API documentation.
+
+---
+
+# Step 9 — Test Using cURL
+
+```bash
+curl http://SERVER_IP:8000/v1/chat/completions \
+-H "Content-Type: application/json" \
+-d '{
+"model":"qwen2.5-3b-vedaz-merged",
+"messages":[
+{
+"role":"user",
+"content":"Meri job kab lagegi?"
+}
+]
+}'
+```
+
+The server returns a JSON response containing the generated answer.
+
+---
+
+# Step 10 — Optional FastAPI Wrapper
+
+A FastAPI application can be placed in front of the vLLM server to:
+
+- Add authentication
+- Apply rate limiting
+- Log requests
+- Validate prompts
+- Customize responses
+
+Architecture:
+
+```
+Client
+   │
+   ▼
+FastAPI
+   │
+   ▼
+vLLM
+   │
+   ▼
+Merged Qwen Model
+```
+
+---
+
+# Step 11 — Configure Nginx
+
+Install Nginx:
+
+```bash
+sudo apt install nginx -y
+```
+
+Example configuration:
+
+```nginx
+server {
+
+    listen 80;
+
+    server_name example.com;
+
+    location / {
+
+        proxy_pass http://127.0.0.1:8000;
+
+        proxy_set_header Host $host;
+
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+    }
+
+}
+```
+
+Restart:
+
+```bash
+sudo systemctl restart nginx
+```
+
+---
+
+# Step 12 — Create systemd Service
+
+Example:
+
+```ini
+[Unit]
+Description=Vedaz vLLM Server
+
+[Service]
+
+WorkingDirectory=/home/ubuntu
+
+ExecStart=/home/ubuntu/venv/bin/python \
+-m vllm.entrypoints.openai.api_server \
+--model /home/ubuntu/models/qwen2.5-3b-vedaz-merged \
+--host 0.0.0.0 \
+--port 8000
+
+Restart=always
+
+[Install]
+
+WantedBy=multi-user.target
+```
+
+Enable:
+
+```bash
+sudo systemctl daemon-reload
+
+sudo systemctl enable vedaz
+
+sudo systemctl start vedaz
+```
+
+---
+
+# Monitoring
+
+Check GPU usage:
+
+```bash
+watch -n 1 nvidia-smi
+```
+
+Check logs:
+
+```bash
+journalctl -u vedaz -f
+```
+
+---
+
+# Security Best Practices
+
+- Enable HTTPS using Let's Encrypt.
+- Restrict SSH access using key-based authentication.
+- Configure a firewall (UFW).
+- Keep the operating system updated.
+- Store API keys in environment variables instead of source code.
+- Monitor request logs for suspicious activity.
+
+---
+
+# Deployment Workflow
+
+```
+Fine-tuned Model
+        │
+        ▼
+Merged Model
+        │
+        ▼
+Upload to VPS
+        │
+        ▼
+Install Dependencies
+        │
+        ▼
+Launch vLLM
+        │
+        ▼
+FastAPI (Optional)
+        │
+        ▼
+Nginx Reverse Proxy
+        │
+        ▼
+Client Requests
+```
+
+---
+
+# Conclusion
+
+The fine-tuned Qwen2.5-3B Vedaz AI Astrologer model can be efficiently deployed on a GPU-enabled VPS using **vLLM**. The deployment architecture provides high-throughput inference, low latency, and an OpenAI-compatible API, making it suitable for production environments. Optional integration with FastAPI and Nginx enhances scalability, security, and maintainability.

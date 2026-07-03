@@ -1,0 +1,27 @@
+version: "3.9"
+
+services:
+  vedaz-ai:
+
+    build: .
+
+    container_name: vedaz-ai
+
+    restart: unless-stopped
+
+    ports:
+      - "8000:8000"
+
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+    volumes:
+      - ./models:/app/models
+
+    environment:
+      PYTHONUNBUFFERED: 1
